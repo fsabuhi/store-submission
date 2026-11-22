@@ -844,6 +844,12 @@ def parse_date(text: str) -> dt.date | None:
     return None
 
 
+def node_modules_dirs(native: Path, app_dir: Path) -> list[Path]:
+    """Where the packages are: the native copy's link, the app's own, then each parent's (a monorepo hoists them)."""
+    dirs = [native / "node_modules"] + [d / "node_modules" for d in (app_dir, *app_dir.parents)]
+    return [d for d in dirs if d.is_dir()]
+
+
 def target_sdk(native: Path, app_dir: Path, cfg: dict | None) -> tuple[int, str]:
     """targetSdk from expo-build-properties, the Gradle files, or React Native's version catalog."""
     for plugin in (cfg or {}).get("plugins") or []:
@@ -855,7 +861,7 @@ def target_sdk(native: Path, app_dir: Path, cfg: dict | None) -> tuple[int, str]
         native / "android/gradle.properties",
         *native.glob("android/**/*.gradle"),
         *native.glob("android/**/*.gradle.kts"),
-        app_dir / "node_modules/react-native/gradle/libs.versions.toml",
+        *[d / "react-native/gradle/libs.versions.toml" for d in node_modules_dirs(native, app_dir)],
     ]
     patterns = [
         r"android\.targetSdkVersion\s*=\s*(\d+)",

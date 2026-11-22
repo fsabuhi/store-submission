@@ -174,6 +174,23 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(sdk["severity"], "HIGH")
         self.assertIn("August 31, 2099", sdk["detail"])
 
+    def test_target_sdk_comes_from_a_hoisted_react_native(self):
+        # A workspace monorepo: the app's node_modules is empty, React Native sits at the root
+        result = self.scan(
+            {
+                "app/package.json": '{"dependencies": {}}',
+                "app/node_modules/.keep": "",
+                "node_modules/react-native/gradle/libs.versions.toml": '[versions]\ntargetSdk = "36"\n',
+                "native/android/app/src/main/AndroidManifest.xml": MANIFEST,
+                "native/android/app/build.gradle": "targetSdkVersion rootProject.ext.targetSdkVersion\n",
+            },
+            "--native",
+            "{root}/native",
+            facts={"play_target_sdk_new": 36, "play_target_sdk_existing": 35},
+        )
+        self.assertEqual(result["android_target_sdk"], {"value": 36, "from": "libs.versions.toml"})
+        self.assertNotIn("target-sdk", self.ids(result))
+
     def test_a_comment_is_not_the_safeguard(self):
         result = self.scan(
             {
