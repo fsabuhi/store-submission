@@ -249,6 +249,45 @@ class ScanTest(unittest.TestCase):
         result = self.scan({"app/src/client.ts": 'headers["X-Device-Id"] = id;\n'})
         self.assertIn("DEVICE_ID", result["data_safety"]["data_sources"])
 
+    def test_listing_text_naming_the_other_store(self):
+        result = self.scan(
+            {
+                "app/package.json": '{"dependencies": {}}',
+                "docs/listing.yaml": """
+                languages:
+                  en:
+                    description: |-
+                      A journal. Get it on Google Play and the App Store.
+                    google_play:
+                      full_description: Also on the App Store.
+                    app_store:
+                      promotional_text: Works on iPhone and iPad.
+                """,
+                "app/store.config.json": '{"apple": {"info": {"en-US": {"description": "Not on the App Store for Android"}}}}',
+                "app/fastlane/metadata/android/en-US/full_description.txt": "Plays on Google Play.\n",
+                "app/fastlane/metadata/en-US/description.txt": "Find it on the App Store.\n",
+            },
+            "--listing",
+            "{root}/docs/listing.yaml",
+        )
+        hits = sorted(
+            (f["store"], Path(f["file"]).name, f["line"])
+            for f in result["findings"]
+            if f["id"] == "listing-platform-reference"
+        )
+        # The shared text names both stores and Play's names Apple's; a store's own key or folder may name itself
+        self.assertEqual(
+            hits,
+            [
+                ("apple", "listing.yaml", 5),
+                ("apple", "store.config.json", 1),
+                ("play", "listing.yaml", 5),
+                ("play", "listing.yaml", 7),
+            ],
+        )
+        apple = next(f for f in result["findings"] if f["id"] == "listing-platform-reference" and f["store"] == "apple")
+        self.assertEqual((apple["severity"], apple["guideline"]), ("HIGH", "2.3.10"))
+
 
 APPLE_PAGE = """<html><body><nav>Global nav</nav><h1>App Review Guidelines</h1>
 <p>Intro</p><ul><li id="1.1"><strong>1.1</strong> Objectionable content</li>

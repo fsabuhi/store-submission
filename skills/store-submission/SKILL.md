@@ -90,8 +90,13 @@ without `--native`.
 
 ```
 uv run SKILL/scripts/scan.py APP --config T/expo-config.json --native T/native \
-  --facts T/guidelines/report.json --out T/scan.json
+  --facts T/guidelines/report.json --listing LISTING --out T/scan.json
 ```
+
+`LISTING` is the store listing text when the project keeps it outside `APP`
+(a `listing.yaml`, a metadata folder): repeat `--listing` for each file or
+folder, or leave it out. `store.config.json` and `fastlane/metadata` in `APP`
+are read on their own.
 
 `T/scan.json` holds:
 

@@ -17,7 +17,7 @@ config (github.com/android/skills, Apache-2.0); see THIRD-PARTY-NOTICES.md.
 
 Usage:
     uv run scan.py APP_DIR [--config expo-config.json] [--native DIR] [--facts report.json]
-                           [--out scan.json] [--exit-code]
+                           [--listing FILE_OR_DIR ...] [--out scan.json] [--exit-code]
 
 Silence one line with a comment on it, or on the line above:
     // store-submission:ignore <rule-id> <why>
@@ -1092,6 +1092,94 @@ def check_eas(app_dir: Path) -> list[Finding]:
     ]
 
 
+# Store listing text (metadata): naming the other store there is what App Review reads first (2.3.10)
+LISTING_OTHER_STORE = {
+    "apple": re.compile(r"(?i)\b(android|google\s*play|play\s*store)\b"),
+    "play": re.compile(r"(?i)\b(app\s*store|iphone|ipad|ios)\b"),
+}
+ANDROID_WORDS = {"android", "google", "play", "googleplay", "playstore"}
+APPLE_WORDS = {"ios", "apple", "appstore", "itunes", "asc", "iphone", "ipad"}
+LISTING_SUFFIXES = {".txt", ".md", ".yaml", ".yml", ".json"}
+
+
+def listing_files(app_dir: Path, extra: list[Path]) -> list[Path]:
+    """The listing text: what --listing names, plus EAS Metadata's store.config.json and fastlane's metadata."""
+    found = [app_dir / "store.config.json", *sorted((app_dir / "fastlane/metadata").rglob("*"))]
+    for path in extra:
+        found += sorted(path.rglob("*")) if path.is_dir() else [path]
+    seen: list[Path] = []
+    for path in found:
+        if path.is_file() and path.suffix.lower() in LISTING_SUFFIXES and path.resolve() not in seen:
+            seen.append(path.resolve())
+    return seen
+
+
+def listing_lines(path: Path) -> list[tuple[int, str, str]]:
+    """(line number, text, the keys above it) for each line; keys come from YAML or JSON indentation."""
+    out = []
+    stack: list[tuple[int, str]] = []
+    key = re.compile(r"^(\s*)[\"']?([\w.-]+)[\"']?\s*:")
+    for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        m = key.match(line)
+        keys = "/".join(k for _, k in stack)
+        if m:
+            stack.append((indent, m.group(2)))
+            keys = "/".join(k for _, k in stack)
+        out.append((n, line, keys))
+    return out
+
+
+def check_listing(paths: list[Path], app_dir: Path) -> list[Finding]:
+    """Store listing text that names the other store. Text under an Android or Apple key or folder is that store's."""
+    out: list[Finding] = []
+    for path in paths:
+        try:
+            rel = path.relative_to(app_dir).as_posix()
+        except ValueError:
+            rel = str(path)
+        # EAS Metadata is the App Store's; fastlane keeps the App Store's in metadata/ and Play's in metadata/android/
+        apple_file = path.name == "store.config.json" or (
+            "fastlane/metadata/" in path.as_posix() and "/android/" not in path.as_posix()
+        )
+        for n, line, keys in listing_lines(path):
+            tokens = [w.lower() for w in re.split(r"[/._\s-]+", f"{rel}/{keys}") if w]
+            words = set(tokens) | {a + b for a, b in zip(tokens, tokens[1:], strict=False)}  # app_store → appstore
+            for store, rx in LISTING_OTHER_STORE.items():
+                if apple_file and store != "apple":
+                    continue
+                if store == "apple" and words & ANDROID_WORDS:
+                    continue  # Play's own text
+                if store == "play" and words & APPLE_WORDS:
+                    continue  # the App Store's own text
+                m = rx.search(line)
+                if not m:
+                    continue
+                other = "Google Play or Android" if store == "apple" else "the App Store or iOS"
+                out.append(
+                    Finding(
+                        "listing-platform-reference",
+                        "HIGH" if store == "apple" else "WARN",
+                        store,
+                        "policy",
+                        "2.3.10" if store == "apple" else "Store Listing and Promotion (Metadata)",
+                        f"Store listing names {other}",
+                        f"Listing text names {m.group(0)!r}. App Review rejects iOS metadata that names another "
+                        "platform (2.3.10); Play reviews irrelevant references in a listing as misleading metadata.",
+                        "Give each store its own text, or drop the other store's name from the shared text.",
+                        rel,
+                        n,
+                        line.strip()[:160],
+                        DOC_APPLE + "2.3.10" if store == "apple" else DOC_POLICY,
+                    )
+                )
+    return out
+
+
 def check_dependencies(deps: set[str]) -> list[Finding]:
     out = []
     if any("expo-dev-client" == d for d in deps):
@@ -1211,6 +1299,14 @@ def main() -> int:
     ap.add_argument("--native", type=Path, help="directory holding the ios/ and android/ that expo prebuild made")
     ap.add_argument("--facts", type=Path, help="report.json from fetch_guidelines.py")
     ap.add_argument("--out", type=Path, help="write the full result as JSON here")
+    ap.add_argument(
+        "--listing",
+        type=Path,
+        action="append",
+        default=[],
+        help="a store listing file or folder kept outside the app (repeatable); store.config.json and "
+        "fastlane/metadata are found on their own",
+    )
     ap.add_argument("--exit-code", action="store_true", help="exit 1 on any CRITICAL or HIGH finding")
     args = ap.parse_args()
 
@@ -1258,6 +1354,7 @@ def main() -> int:
         findings += check_android(args.native, app_dir, cfg, deps, facts)
     findings += check_dependencies(deps)
     findings += check_eas(app_dir)
+    findings += check_listing(listing_files(app_dir, [p.resolve() for p in args.listing]), app_dir)
     for name in ("app.config.ts", "app.config.js"):
         if (app_dir / name).exists():
             config_text += (app_dir / name).read_text(errors="replace")
