@@ -65,18 +65,31 @@ It saves each official page as text in `T/guidelines/<id>.md` and writes
 ## 2. Build the scan inputs
 
 An Expo app using continuous native generation doesn't commit `ios/` and
-`android/`, so generate them in a copy, never in `APP` itself. Install
-dependencies with the project's package manager if `node_modules` is missing
-or stale (`npm ci` below).
+`android/`, so generate them in a copy, never in `APP` itself.
+
+`MODS` is the `node_modules` that holds `expo`. In a single app it's
+`APP/node_modules`. In a workspace monorepo (npm, Yarn, pnpm or Bun
+workspaces) packages are hoisted, and `APP/node_modules` may be empty or
+missing: look up from `APP` for the first `node_modules/expo`. If none is
+found, or the install is older than the lockfile, install with the
+project's package manager from the workspace root, but only if the
+project's rules allow it (some forbid `npm ci` while other agents share the
+install). If they don't, ask the team.
+
+Run the project's own `expo` (`MODS/.bin/expo`), never a bare `npx expo`.
+When npx can't find the package it quietly downloads one, which may not be
+the project's version, and prebuild then fails for lack of the real modules.
 
 ```
 (
-  cd APP && npm ci
-  npx expo config --json --type prebuild > T/expo-config.json
+  cd APP
+  MODS=$(d=$PWD; while [ "$d" != / ] && [ ! -d "$d/node_modules/expo" ]; do d=$(dirname "$d"); done; echo "$d/node_modules")
+  [ -d "$MODS/expo" ] || { echo "expo isn't installed: install it first (see above)"; exit 1; }
+  "$MODS/.bin/expo" config --json --type prebuild > T/expo-config.json
   mkdir -p T/native
   tar --exclude=./node_modules --exclude=./.expo --exclude=./ios --exclude=./android -cf - . | tar -xf - -C T/native
-  ln -s "$PWD/node_modules" T/native/node_modules
-  cd T/native && CI=1 npx expo prebuild --no-install --clean --platform all
+  ln -s "$MODS" T/native/node_modules
+  cd T/native && CI=1 "$MODS/.bin/expo" prebuild --no-install --clean --platform all
 )
 ```
 
