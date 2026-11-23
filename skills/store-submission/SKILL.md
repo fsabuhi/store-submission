@@ -119,6 +119,9 @@ are read on their own.
   that touch it, keyed like `references/google-play/policies.json`.
 - `data_safety.files_of_interest`, `other_signals.disclosure`, `policy_urls`:
   the starting points for consent, legal and account checks.
+- `other_signals.on_device_storage`: where the app keeps data on the phone.
+  Play doesn't count data that never leaves the device, so this is only
+  collection when the same data also goes over the network.
 
 A line that is deliberately fine carries `// store-submission:ignore <rule-id> <why>`.
 

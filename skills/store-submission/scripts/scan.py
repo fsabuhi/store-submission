@@ -1233,7 +1233,26 @@ def unused_assets(app_dir: Path, files: list[SourceFile], config_text: str) -> l
 
 # React Native and Expo calls Google's Android-first config misses; same data-type keys as policies.json
 # Google's patterns that only misfire: analytics code calls everything "track" (trackEvent, trackFirstOpen)
-SIGNAL_NOISE = {"MUSIC": ("track",)}
+# Play: "User data ... only processed locally on the user's device and not sent off device does not need to be
+# disclosed." An app's own key-value store or database is where it keeps data, not collection; what it holds counts
+# once it leaves the phone, which network_transmission shows.
+ON_DEVICE_STORAGE = (
+    "localStorage",
+    "sessionStorage",
+    "AsyncStorage",
+    "shared_preferences",
+    "flutter_secure_storage",
+    "Hive",
+    "sqflite",
+    "MMKV",
+    "react-native-mmkv",
+    "Sembast",
+    "RxDB",
+    "Realm",
+    "expo-secure-store",
+    "expo-sqlite",
+)
+SIGNAL_NOISE = {"MUSIC": ("track",), "FILES_AND_DOCS": ON_DEVICE_STORAGE}
 
 RN_SIGNALS = {
     "DEVICE_ID": [
@@ -1271,6 +1290,7 @@ def data_signals(files: list[SourceFile]) -> dict:
         k: [p for p in v if p not in SIGNAL_NOISE.get(k, ())] + RN_SIGNALS.get(k, [])
         for k, v in categories["data_sources"].items()
     }
+    categories["on_device_storage"] = {"-": list(ON_DEVICE_STORAGE)}
     for category, groups in categories.items():
         for signal, patterns in groups.items():
             for f in files:

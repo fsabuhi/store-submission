@@ -277,6 +277,18 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(sources["USER_ACCOUNT"], ["src/user.ts (uid)"])
         self.assertNotIn("share", json.dumps(result["data_safety"]["other_signals"]))
 
+    def test_storage_on_the_phone_is_not_collection(self):
+        result = self.scan(
+            {
+                "app/src/drafts.ts": 'import AsyncStorage from "@react-native-async-storage/async-storage";\n'
+                "AsyncStorage.setItem(key, text);\n",
+                "app/src/pick.ts": 'const type = "application/pdf";\n',
+            }
+        )
+        data = result["data_safety"]
+        self.assertEqual(data["data_sources"]["FILES_AND_DOCS"], ["src/pick.ts (application/pdf)"])
+        self.assertEqual(data["other_signals"]["on_device_storage"], {"-": ["src/drafts.ts (AsyncStorage)"]})
+
     def test_listing_text_naming_the_other_store(self):
         result = self.scan(
             {
