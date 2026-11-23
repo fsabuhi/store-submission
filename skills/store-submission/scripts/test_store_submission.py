@@ -289,6 +289,18 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(data["data_sources"]["FILES_AND_DOCS"], ["src/pick.ts (application/pdf)"])
         self.assertEqual(data["other_signals"]["on_device_storage"], {"-": ["src/drafts.ts (AsyncStorage)"]})
 
+    def test_sdks_count_as_data_sources_without_a_call_in_the_app(self):
+        # A shared package calls Sentry and RevenueCat; the app only depends on them
+        result = self.scan(
+            {
+                "app/package.json": '{"dependencies": {"@sentry/react-native": "8", "react-native-purchases": "9"}}',
+                "app/src/a.ts": "export const a = 1;\n",
+            }
+        )
+        sources = result["data_safety"]["data_sources"]
+        self.assertEqual(sources["CRASH_LOGS"], ["package.json (@sentry/react-native)"])
+        self.assertEqual(sources["PURCHASE_HISTORY"], ["package.json (react-native-purchases)"])
+
     def test_listing_text_naming_the_other_store(self):
         result = self.scan(
             {

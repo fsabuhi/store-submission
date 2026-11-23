@@ -1273,6 +1273,25 @@ RN_SIGNALS = {
 }
 
 
+# SDKs that collect data on their own once installed, wherever the app calls them from (a shared package may wrap
+# them): the data types their own docs list. The app's code may never name them.
+SDK_SIGNALS = {
+    "@sentry/react-native": ["CRASH_LOGS", "PERFORMANCE_DIAGNOSTICS"],
+    "sentry-expo": ["CRASH_LOGS", "PERFORMANCE_DIAGNOSTICS"],
+    "@bugsnag/expo": ["CRASH_LOGS"],
+    "@react-native-firebase/crashlytics": ["CRASH_LOGS"],
+    "react-native-purchases": ["PURCHASE_HISTORY"],
+    "react-native-iap": ["PURCHASE_HISTORY"],
+    "expo-iap": ["PURCHASE_HISTORY"],
+    "@react-native-firebase/analytics": ["APP_INTERACTIONS", "DEVICE_ID"],
+    "posthog-react-native": ["APP_INTERACTIONS", "DEVICE_ID"],
+    "@amplitude/analytics-react-native": ["APP_INTERACTIONS", "DEVICE_ID"],
+    "mixpanel-react-native": ["APP_INTERACTIONS", "DEVICE_ID"],
+    "@react-native-firebase/auth": ["USER_ACCOUNT"],
+    "react-native-google-mobile-ads": ["DEVICE_ID"],
+}
+
+
 @functools.cache
 def signal_rx(pattern: str) -> re.Pattern:
     """A signal as a whole word: "uid" is not in "Liquid", "share" is not in "shared"; "userUid" still holds "Uid"."""
@@ -1281,7 +1300,7 @@ def signal_rx(pattern: str) -> re.Pattern:
     return re.compile(left + re.escape(pattern) + right)
 
 
-def data_signals(files: list[SourceFile]) -> dict:
+def data_signals(files: list[SourceFile], deps: set[str] = frozenset()) -> dict:
     """Google's data-safety signals: which data types the code touches, and where."""
     config = json.loads(SCANNER_CONFIG.read_text())
     signals: dict[str, dict[str, list[str]]] = {}
@@ -1303,6 +1322,9 @@ def data_signals(files: list[SourceFile]) -> dict:
                 p = next((p for p in patterns if signal_rx(p).search(code)), None)
                 if p:
                     signals.setdefault(category, {}).setdefault(signal, []).append(f"{f.rel} ({p})")
+    for dep in sorted(deps):
+        for signal in SDK_SIGNALS.get(dep, []):
+            signals.setdefault("data_sources", {}).setdefault(signal, []).append(f"package.json ({dep})")
     semantic: dict[str, list[str]] = {}
     for category, needles in config["file_patterns"].items():
         for f in files:
@@ -1409,7 +1431,7 @@ def main() -> int:
         else None,
         "summary": counts,
         "findings": [asdict(f) for f in findings],
-        "data_safety": data_signals(files + native_files),
+        "data_safety": data_signals(files + native_files, deps),
     }
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
