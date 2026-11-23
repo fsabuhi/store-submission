@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import functools
 import json
 import plistlib
 import re
@@ -1253,6 +1254,14 @@ RN_SIGNALS = {
 }
 
 
+@functools.cache
+def signal_rx(pattern: str) -> re.Pattern:
+    """A signal as a whole word: "uid" is not in "Liquid", "share" is not in "shared"; "userUid" still holds "Uid"."""
+    left = r"(?<![a-z0-9])" if pattern[:1].islower() else ""
+    right = r"(?![a-z])" if pattern[-1:].isalpha() else ""
+    return re.compile(left + re.escape(pattern) + right)
+
+
 def data_signals(files: list[SourceFile]) -> dict:
     """Google's data-safety signals: which data types the code touches, and where."""
     config = json.loads(SCANNER_CONFIG.read_text())
@@ -1271,7 +1280,7 @@ def data_signals(files: list[SourceFile]) -> dict:
                     STRING_OR_COMMENT.sub(lambda m: m.group(0) if m.group(0)[0] in "\"'`" else "", line)
                     for line in f.lines
                 )
-                p = next((p for p in patterns if p in code), None)
+                p = next((p for p in patterns if signal_rx(p).search(code)), None)
                 if p:
                     signals.setdefault(category, {}).setdefault(signal, []).append(f"{f.rel} ({p})")
     semantic: dict[str, list[str]] = {}

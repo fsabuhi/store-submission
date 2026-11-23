@@ -266,6 +266,17 @@ class ScanTest(unittest.TestCase):
         result = self.scan({"app/src/client.ts": 'headers["X-Device-Id"] = id;\n'})
         self.assertIn("DEVICE_ID", result["data_safety"]["data_sources"])
 
+    def test_data_signals_match_whole_words(self):
+        result = self.scan(
+            {
+                "app/src/Glass.tsx": "const fluid = hasLiquidGlass();\nexport const shared = true;\n",
+                "app/src/user.ts": "export const id = user.uid;\n",
+            }
+        )
+        sources = result["data_safety"]["data_sources"]
+        self.assertEqual(sources["USER_ACCOUNT"], ["src/user.ts (uid)"])
+        self.assertNotIn("share", json.dumps(result["data_safety"]["other_signals"]))
+
     def test_listing_text_naming_the_other_store(self):
         result = self.scan(
             {
