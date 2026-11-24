@@ -317,6 +317,26 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(where["settings"], {"EXPO_PUBLIC_API_URL": {"production": "api.example.com"}})
         self.assertEqual(where["sdks"], {"react-native-purchases": "RevenueCat"})
 
+    def test_text_kept_for_android_is_not_ios_copy(self):
+        result = self.scan(
+            {
+                "app/src/i18n.ts": """
+                export const t = {
+                  cancel: {
+                    ios: "Cancel in your App Store subscriptions.",
+                    android: "Cancel in your Google Play subscriptions.",
+                  },
+                  play_services:
+                    "Google Play services must be up to date.",
+                  update: "Update it from the App Store or Google Play.",
+                };
+                """,
+                "app/src/Rate.android.tsx": 'export const label = "Rate us on Google Play";\n',
+            }
+        )
+        hits = [(f["file"], f["line"]) for f in result["findings"] if f["id"] == "platform-reference"]
+        self.assertEqual(hits, [("src/i18n.ts", 9)])  # only the text both platforms show
+
     def test_listing_text_naming_the_other_store(self):
         result = self.scan(
             {

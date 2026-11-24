@@ -121,6 +121,8 @@ class Rule:
     kind: str = "policy"
     anti: list[str] = field(default_factory=list)  # found anywhere in the project: the rule is satisfied
     ignore: list[str] = field(default_factory=list)  # lines matching these are skipped
+    ignore_above: list[str] = field(default_factory=list)  # lines below one matching these (a key, its value) too
+    ignore_files: str = ""  # files whose path matches this are skipped
     once: bool = False  # a project-level fact: report the first hit only
     code_only: bool = False  # match code with strings and comments blanked
 
@@ -128,11 +130,17 @@ class Rule:
         self.rx = [re.compile(p) for p in self.patterns]
         self.anti_rx = [re.compile(p) for p in self.anti]
         self.ignore_rx = [re.compile(p) for p in self.ignore]
+        self.ignore_above_rx = [re.compile(p) for p in self.ignore_above]
+        self.ignore_files_rx = re.compile(self.ignore_files) if self.ignore_files else None
 
 
 def _q(words: str) -> list[str]:
     """Patterns matching any of `words` inside a "", '' or `` string literal."""
     return [rf"(?i){q}[^{q}]*\b({words})\b[^{q}]*{q}" for q in ('"', "'", "`")]
+
+
+# An object key naming Android or Google Play, whose text only Android shows
+ANDROID_KEY = r"(?i)^\s*[\"']?\w*(android|google_?play|play_?(store|services))\w*[\"']?\s*:"
 
 
 RULES: list[Rule] = [
@@ -309,9 +317,12 @@ RULES: list[Rule] = [
         ignore=[
             r"(?i)(Platform\.|import |require\(|from\s+['\"][\w@./-]+['\"]|@react-native|androidx|\.android\b|/android/|BuildConfig|\.gradle)",
             r"(?i)[\"'`](ios|android|web)[\"'`]",  # an enum value, not copy
-            r"(?i)[\w-]+\.(png|jpe?g|svg|webp|json|ttf|otf)\b",
+            r"(?i)[\w-]+\.(png|jpe?g|svg|webp|json|ttf|otf)\b",  # a file path
+            ANDROID_KEY + r"\s*\S",  # Android's own text: { android: "…" }, play_services: "…"
         ],
-    ),  # a file path
+        ignore_above=[ANDROID_KEY + r"\s*$"],  # the same, with the text on the next line
+        ignore_files=r"\.android\.[jt]sx?$",  # React Native loads these on Android only
+    ),
     Rule(
         "placeholder-content",
         "WARN",
@@ -474,13 +485,16 @@ def run_rules(files: list[SourceFile]) -> list[Finding]:
             continue  # the safeguard exists somewhere in the project
         hits: list[Finding] = []
         for f in files:
-            if f.lang not in rule.langs:
+            if f.lang not in rule.langs or (rule.ignore_files_rx and rule.ignore_files_rx.search(f.rel)):
                 continue
             for i, line in enumerate(f.lines):
                 stripped = line.strip()
                 if stripped.startswith(("//", "/*", "*", "#")):
                     continue
                 if any(rx.search(line) for rx in rule.ignore_rx):
+                    continue
+                above = next((f.lines[j] for j in range(i - 1, -1, -1) if f.lines[j].strip()), "")
+                if any(rx.search(above) for rx in rule.ignore_above_rx):
                     continue
                 target = strip_code(line) if rule.code_only else line
                 if any(rx.search(target) for rx in rule.rx) and not ignored(f.lines, i, rule.id):
