@@ -1292,6 +1292,53 @@ SDK_SIGNALS = {
 }
 
 
+# Where an SDK sends what it collects
+SDK_DESTINATIONS = {
+    "@sentry/react-native": "Sentry",
+    "sentry-expo": "Sentry",
+    "@bugsnag/expo": "Bugsnag",
+    "@react-native-firebase/crashlytics": "Google (Firebase Crashlytics)",
+    "@react-native-firebase/analytics": "Google (Firebase Analytics)",
+    "@react-native-firebase/auth": "Google (Firebase Auth)",
+    "firebase": "Google (Firebase)",
+    "@react-native-google-signin/google-signin": "Google (Sign-In)",
+    "expo-apple-authentication": "Apple (Sign in with Apple)",
+    "react-native-purchases": "RevenueCat",
+    "posthog-react-native": "PostHog",
+    "@amplitude/analytics-react-native": "Amplitude",
+    "mixpanel-react-native": "Mixpanel",
+    "react-native-google-mobile-ads": "Google (AdMob)",
+    "expo-notifications": "Apple and Google push services, through Expo's",
+    "expo-updates": "Expo (EAS Update)",
+}
+HOST = re.compile(r"https?://([\w.-]+\.[a-z]{2,})(?::\d+)?", re.I)
+ENV_VAR = re.compile(r"\b(EXPO_PUBLIC_\w+)")
+
+
+def destinations(files: list[SourceFile], network_files: list[str], app_dir: Path | None, deps: set[str]) -> dict:
+    """Where data goes: the hosts and EXPO_PUBLIC_ settings each network-calling file names, what each EAS profile sets
+    those settings to, and the services the installed SDKs send to."""
+    by_file = {}
+    wanted = {entry.rsplit(" (", 1)[0] for entry in network_files}
+    for f in files:
+        if f.rel in wanted:
+            names = sorted({m.group(1).lower() for m in HOST.finditer(f.text)} | set(ENV_VAR.findall(f.text)))
+            by_file[f.rel] = names
+    settings: dict[str, dict[str, str]] = {}
+    eas = app_dir / "eas.json" if app_dir else None
+    if eas and eas.is_file():
+        for profile, body in (json.loads(eas.read_text()).get("build") or {}).items():
+            for name, value in ((body or {}).get("env") or {}).items():
+                host = HOST.match(str(value))
+                if name.startswith("EXPO_PUBLIC_") and host:
+                    settings.setdefault(name, {})[profile] = host.group(1).lower()
+    return {
+        "files": by_file,
+        "settings": settings,
+        "sdks": {d: SDK_DESTINATIONS[d] for d in sorted(deps) if d in SDK_DESTINATIONS},
+    }
+
+
 @functools.cache
 def signal_rx(pattern: str) -> re.Pattern:
     """A signal as a whole word: "uid" is not in "Liquid", "share" is not in "shared"; "userUid" still holds "Uid"."""
@@ -1300,7 +1347,7 @@ def signal_rx(pattern: str) -> re.Pattern:
     return re.compile(left + re.escape(pattern) + right)
 
 
-def data_signals(files: list[SourceFile], deps: set[str] = frozenset()) -> dict:
+def data_signals(files: list[SourceFile], deps: set[str] = frozenset(), app_dir: Path | None = None) -> dict:
     """Google's data-safety signals: which data types the code touches, and where."""
     config = json.loads(SCANNER_CONFIG.read_text())
     signals: dict[str, dict[str, list[str]]] = {}
@@ -1340,6 +1387,9 @@ def data_signals(files: list[SourceFile], deps: set[str] = frozenset()) -> dict:
     )
     return {
         "data_sources": signals.get("data_sources", {}),
+        "destinations": destinations(
+            files, signals.get("network_transmission", {}).get("-", []), app_dir, deps
+        ),
         "other_signals": {k: v for k, v in signals.items() if k != "data_sources"},
         "files_of_interest": semantic,
         "policy_urls": urls,
@@ -1431,7 +1481,7 @@ def main() -> int:
         else None,
         "summary": counts,
         "findings": [asdict(f) for f in findings],
-        "data_safety": data_signals(files + native_files, deps),
+        "data_safety": data_signals(files + native_files, deps, app_dir),
     }
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

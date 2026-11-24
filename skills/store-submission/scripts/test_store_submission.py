@@ -301,6 +301,22 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(sources["CRASH_LOGS"], ["package.json (@sentry/react-native)"])
         self.assertEqual(sources["PURCHASE_HISTORY"], ["package.json (react-native-purchases)"])
 
+    def test_network_calls_name_where_they_go(self):
+        result = self.scan(
+            {
+                "app/package.json": '{"dependencies": {"react-native-purchases": "9"}}',
+                "app/eas.json": json.dumps(
+                    {"build": {"production": {"env": {"EXPO_PUBLIC_API_URL": "https://api.example.com/v1"}}}}
+                ),
+                "app/src/api.ts": "export const get = (p) => fetch(process.env.EXPO_PUBLIC_API_URL + p);\n",
+                "app/src/geo.ts": 'export const g = () => fetch("https://geo.example.org/where");\n',
+            }
+        )
+        where = result["data_safety"]["destinations"]
+        self.assertEqual(where["files"], {"src/api.ts": ["EXPO_PUBLIC_API_URL"], "src/geo.ts": ["geo.example.org"]})
+        self.assertEqual(where["settings"], {"EXPO_PUBLIC_API_URL": {"production": "api.example.com"}})
+        self.assertEqual(where["sdks"], {"react-native-purchases": "RevenueCat"})
+
     def test_listing_text_naming_the_other_store(self):
         result = self.scan(
             {

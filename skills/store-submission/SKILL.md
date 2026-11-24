@@ -117,6 +117,11 @@ are read on their own.
   `kind: cleanup` marks a mechanical fix.
 - `data_safety.data_sources`: every data type the code touches, with the files
   that touch it, keyed like `references/google-play/policies.json`.
+- `data_safety.destinations`: where data goes. It lists the hosts and
+  `EXPO_PUBLIC_*` settings each network-calling file names, what each EAS
+  profile sets those to, and the service each installed SDK sends to. A file
+  that names none calls through a client defined elsewhere, often a shared
+  package in a monorepo: follow its imports.
 - `data_safety.files_of_interest`, `other_signals.disclosure`, `policy_urls`:
   the starting points for consent, legal and account checks.
 - `other_signals.on_device_storage`: where the app keeps data on the phone.
