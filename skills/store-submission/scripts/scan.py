@@ -639,6 +639,9 @@ def check_expo_config(cfg: dict, app_dir: Path, cfg_label: str) -> list[Finding]
             "Set version.",
         )
 
+    if ios.get("supportsTablet"):
+        out.append(ipad_finding("ios.supportsTablet is true", cfg_label))
+
     info = ios.get("infoPlist") or {}
     exempt = (ios.get("config") or {}).get("usesNonExemptEncryption")
     out += check_ios_info(info, exempt is not None, cfg_label)
@@ -1078,7 +1081,27 @@ def check_info_plist(native: Path) -> list[Finding]:
         except Exception:
             continue
         out += check_ios_info(info, False, "native/" + str(path.relative_to(native)))
+    for path in native.glob("ios/*.xcodeproj/project.pbxproj"):
+        if re.search(r'TARGETED_DEVICE_FAMILY = "?[\d,]*2', path.read_text(errors="replace")):
+            out.append(ipad_finding("TARGETED_DEVICE_FAMILY includes 2 (iPad)", "native/" + str(path.relative_to(native))))
+            break
     return out
+
+
+def ipad_finding(why: str, where: str) -> Finding:
+    return Finding(
+        "ipad-screenshots",
+        "INFO",
+        "apple",
+        "policy",
+        "submission",
+        "The app runs on iPad: iPad screenshots are required",
+        f"{why}, so App Store Connect asks for 13-inch iPad screenshots beside the iPhone ones, and App Review "
+        "tests the app on an iPad (2.4.1).",
+        "Make iPad screenshots of the real app and check every screen's iPad layout, or turn iPad support off "
+        "before the first release.",
+        where,
+    )
 
 
 # --- dependencies, assets, data-collection signals ---------------------------------------------

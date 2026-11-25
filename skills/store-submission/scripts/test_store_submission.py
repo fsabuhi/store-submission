@@ -337,6 +337,18 @@ class ScanTest(unittest.TestCase):
         hits = [(f["file"], f["line"]) for f in result["findings"] if f["id"] == "platform-reference"]
         self.assertEqual(hits, [("src/i18n.ts", 9)])  # only the text both platforms show
 
+    def test_ipad_support_asks_for_ipad_screenshots(self):
+        expo = self.scan({"app/app.json": json.dumps({"expo": {"ios": {"supportsTablet": True}}})})
+        self.assertEqual([f["file"] for f in expo["findings"] if f["id"] == "ipad-screenshots"], ["app.json"])
+        bare = self.scan(
+            {"native/ios/App.xcodeproj/project.pbxproj": 'TARGETED_DEVICE_FAMILY = "1,2";\n'}, "--native", "{root}/native"
+        )
+        self.assertIn("ipad-screenshots", self.ids(bare))
+        phone = self.scan(
+            {"native/ios/App.xcodeproj/project.pbxproj": "TARGETED_DEVICE_FAMILY = 1;\n"}, "--native", "{root}/native"
+        )
+        self.assertNotIn("ipad-screenshots", self.ids(phone))
+
     def test_listing_text_naming_the_other_store(self):
         result = self.scan(
             {
