@@ -33,7 +33,7 @@ One line per commit: what was fixed and the finding it closes.
 
 ## Console tasks
 
-The items from `store-console.md` that are still open, each with the answer to enter and where that answer came from.
+The items from `store-console.md` that are still open, each with the answer to enter and where that answer came from. Name the console record the done items were taken from, and its date.
 
 ## Privacy answers
 

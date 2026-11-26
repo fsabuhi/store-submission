@@ -202,6 +202,13 @@ Fill `references/report-template.md` into `T/store-readiness.md` and give the
 user the verdict, the blocking table and the file's path. List the open
 console items from `references/store-console.md` with their answers.
 
+Then update the console record (see [Project context](#project-context)):
+each item from `references/store-console.md`, per store, marked done (with
+the date and where it was checked), open (with its answer), or not known.
+Write it where the project keeps it, under the project's rules for
+committing. If there's no record yet, give the user a drafted one and ask
+where it should live.
+
 ## 7. Clean up
 
 Fix the findings `references/cleanup.md` lists as mechanical. Follow the
@@ -239,6 +246,14 @@ uv run python -m unittest discover -s SKILL/scripts -p 'test_*.py'
 
 The answers the review needs come from the project, never from guesses. Read
 them before step 4, and cite where each answer came from.
+
+- **The console record**: what's already done in App Store Connect and Play
+  Console (forms filled, products made, declarations sent), kept by the
+  project, often a `store-console.md` or a section of its release docs. Read
+  it first, so the report doesn't re-derive the consoles from scratch or
+  call finished items open. An item it marks done is still checked when the
+  live rules changed after that date, or when the scan contradicts it (a new
+  SDK the privacy answers lack, say).
 
 - **A draftsman spec** (`docs/product.md`, `docs/decisions.md`,
   `docs/never.md`, `docs/features/`, `docs/shared/`): read who the users are, what is
