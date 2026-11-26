@@ -18,7 +18,12 @@ Review checks the console answers as hard as the binary, and none of this lives 
 - **Third-party AI disclosure (5.1.2(i))**: personal data sent to a third-party AI service needs a clear in-app disclosure and the user's permission first.
 - **Encryption export compliance**: `usesNonExemptEncryption` in the Expo config answers it for every upload.
 - **Required-reason APIs**: declared in `ios.privacyManifests`; an upload missing one gets an ITMS-91053 email.
-- **Screenshots**: the current largest iPhone size, plus the largest iPad size if `supportsTablet` is true.
+- **Age rating questionnaire, Apple's newer questions**: added after many apps were rated, so an app rated earlier may never have answered them, and App Store Connect asks again on the next submission. Check each is answered for the app as built:
+  - *Social media capabilities* (from 2026-07-09).
+  - *Shared Location*: sharing real-world location with another person or group.
+  - *Dating and Relationships*: connections between real people, or a virtual companion with sexual or romantic content. A yes rates the app 18+.
+  The last two are required on any submission from 2026-11-16, and every app must answer them by **2027-01-12**. In Brazil, Shared Location rates A16 and Dating A18. Apple adds questions like these through Developer News: add each new one here with its deadline.
+- **Screenshots**: the current largest iPhone size, plus the largest iPad size if `supportsTablet` is true (the scan's `ipad-screenshots`). From April 2027 every submission also needs iPhone Duo screenshots.
 - **EU Digital Services Act trader status**: set before the app can be listed in the EU.
 - **Review notes**: what the reviewer needs to reach every feature, including guest limits and paywalls.
 - **Subscriptions and in-app purchases**: products submitted with the build, each with a review screenshot, plus terms and privacy links in the paywall (3.1.2).

@@ -57,7 +57,9 @@ It saves each official page as text in `T/guidelines/<id>.md` and writes
 - **no baseline yet**: a source added since the baseline. Its live text is the only rule.
 - **Apple Developer News** items: read any about guidelines, privacy,
   SDK minimums or age ratings. They often take effect before the guidelines page
-  changes.
+  changes. A news item that adds a console question or a deadline (a new
+  age-rating question, a screenshot size, an SDK minimum) is a console task in
+  the report even if `references/store-console.md` doesn't list it yet.
 - **facts**: Play's target API levels and the upcoming Play policy deadlines.
   The scan uses these, and the report lists every deadline before the planned
   release.
