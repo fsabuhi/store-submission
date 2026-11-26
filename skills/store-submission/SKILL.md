@@ -209,8 +209,9 @@ project's own rules for branches, commits and checks (its `AGENTS.md` or
 `CONTRIBUTING.md`): one commit per fix, named like the project's history, with
 the checks passing. If the project has no rules, work on a new branch. Don't
 fix anything that changes specified behaviour, needs a fact the docs don't
-give, or adds a feature. Those stay in the report with their owner, and
-questions go to the team one at a time.
+give, or adds a feature. Nor anything the project's rules reserve for someone
+(a new package, reviewed text, another team's files). Those stay in the
+report with their owner, and questions go to the team one at a time.
 
 Then run step 3 again and update the report's "Cleanup done" and verdict.
 
